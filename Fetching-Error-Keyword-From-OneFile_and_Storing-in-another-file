@@ -1,0 +1,5 @@
+!/bin/bash
+file1="log_file"
+file2="error_file"
+grep -i "error" "$file1" > "$file2"
+echo "storing error keywords from $file1 to $file2"
