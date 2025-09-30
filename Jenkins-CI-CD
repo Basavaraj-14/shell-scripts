@@ -71,8 +71,7 @@ pipeline{
         }
         stage('deploy to eks'){
             steps{
-                withCredentials([aws(credentialsId: 'aws-cred', accessKeyVar: 'AWS_ACCESS_KEY_ID', securityAccessID: 'AWS_SECRET_ACCESS_KEY_ID')
-                ])
+                withCredentials([aws(credentialsId: 'aws-creds', accessKeyVar: 'AWS_ACCESS_KEY_ID', securityAccessVar: 'AWS_SECRET_ACCESS_KEY_ID')])
                 sh """
                     aws eks update-kubeconfig --name ${CLUSTER_NAME} --region ${AWS_REGION}
                     helm upgrade --install <release-name> <./chart_name> -f <./chart_name>/values.yaml
