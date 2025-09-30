@@ -1,0 +1,83 @@
+pipeline{
+    agent any
+    tools {
+        jdk 'jdk'
+        nodejs 'node'
+    }
+    environment {
+        SCANNER_HOME = tool 'sonar-scanner'
+        AWS_REGION = "ap-south-1"
+        CLUSTER_NAME = "my-eks-cluster"
+    }
+    stages{
+        stage('clean workspcae'){
+            steps{
+                cleanWs()
+            }
+        }
+        stage('checkout from git'){
+            steps{
+                checkout scm
+            }
+        }
+        stage('sonarqube-analysis'){
+            steps{
+                withSonarQubeEnv('SonarQube') {
+                    sh ''' $SCANNER_HOME/bin/sonar-scanner -Dsonar.projectName=example -Dsonar.projectKey=example '''
+                }
+            }
+        }
+        stage('quality gate'){
+            steps{
+                script{
+                    waitForQualityGate abortPipeline: false, credentialsId: 'sonar-token'
+                }
+            }
+        }
+        stage('install dependencies'){
+            steps{
+                sh "npm install"
+            }
+        }
+        stage('OWASP FS SCAN'){
+            steps{
+                dependencyCheck additionalArguments: '--scan ./ --disableYarnAudit --disableNodeAudit --nvdApiKey 12345689'
+            }
+        }
+        stage('trivy fs scan'){
+            steps{
+                sh "trivy fs . > trivyfs.txt"
+            }
+        }
+        stage('docker build and push') {
+            stes{
+                script{
+                    withDockerRegistry(credentialsId: 'docker', toolName: 'docker-tool')
+                    sh "docker build -t example ."
+                    sh "docker tag example abcd/example:latest"
+                    sh "docker push example abce/example:latest"
+                }
+            }
+        }
+        stage('trivy image scan'){
+            steps{
+                sh "trivy image abcd/example:latest > trivy.txt"
+            }
+        }
+        stage('deploy to container'){
+            steps{
+                sh 'docker run --name example -p 3000:3000 -d abcd/example.latest'
+            }
+        }
+        stage('deploy to eks'){
+            steps{
+                withCredentials([aws(credentialsId: 'aws-cred', accessKeyVar: 'AWS_ACCESS_KEY_ID', securityAccessID: 'AWS_SECRET_ACCESS_KEY_ID')
+                ])
+                sh """
+                    aws eks update-kubeconfig --name ${CLUSTER_NAME} --region ${AWS_REGION}
+                    helm upgrade --install <release-name> <./chart_name> -f <./chart_name>/values.yaml
+                    """
+            }
+        }
+    }
+}
